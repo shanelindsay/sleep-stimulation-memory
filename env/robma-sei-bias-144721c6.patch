@@ -1,0 +1,1299 @@
+diff --git a/DESCRIPTION b/DESCRIPTION
+index 3b01bc8..d1eb7ce 100644
+--- a/DESCRIPTION
++++ b/DESCRIPTION
+@@ -1,6 +1,6 @@
+ Package: RoBMA
+ Title: Robust Bayesian Meta-Analyses
+-Version: 4.0.0
++Version: 4.0.0.9001
+ Maintainer: František Bartoš <f.bartos96@gmail.com>
+ Authors@R: c( 
+     person("František", "Bartoš",     role = c("aut", "cre"),
+@@ -32,7 +32,6 @@ License: GPL-3
+ Encoding: UTF-8
+ LazyData: true
+ Roxygen: list(markdown = TRUE)
+-RoxygenNote: 7.3.3
+ SystemRequirements: JAGS >= 4.3.1 (https://mcmc-jags.sourceforge.io/)
+ NeedsCompilation: yes
+ Depends:
+@@ -71,3 +70,4 @@ LinkingTo:
+     mvtnorm
+ RdMacros: Rdpack
+ VignetteBuilder: knitr
++Config/roxygen2/version: 8.1.0
+diff --git a/NEWS.md b/NEWS.md
+index 3985afe..a5aaedf 100644
+--- a/NEWS.md
++++ b/NEWS.md
+@@ -1,3 +1,8 @@
++## version 4.0.0.9001 (separate-precision fork)
++- Adds optional `sei_bias` to normal-effect constructors. PET uses this covariate and PEESE its square, while sampling variances and selection thresholds retain ordinary `sei`.
++- Preserves the original graph for omitted, NULL, or numerically identical predictors. Carries separate precision through subsetting, posterior prediction, likelihood evaluation and regression diagnostics.
++- `plot_pet_peese()` displays the supplied covariate. Bias-inclusive moderator plots require an explicit reference `sei_bias`. Bias-inclusive ordinary-SE funnel contours require a user-specified relationship between the two variables and therefore fail clearly instead of drawing an incorrect curve.
++
+ ## version 4.0.0
+ ### Breaking changes
+ - rewrites the package around the unified `brma` class hierarchy. Single-model fits now use `brma()`, `brma.glmm()`, `bselmodel()`, `bPET()`, and `bPEESE()`; model-averaged fits use `BMA()`, `BMA.glmm()`, and `RoBMA()`.
+diff --git a/R/BMA.norm.R b/R/BMA.norm.R
+index 7bb54bc..d8ea2d6 100644
+--- a/R/BMA.norm.R
++++ b/R/BMA.norm.R
+@@ -67,7 +67,7 @@ BMA <- BMA.norm <- function(
+   convergence_checks = set_convergence_checks(),
+ 
+   # additional settings
+-  seed = NULL, silent = TRUE, ...
++  seed = NULL, silent = TRUE, sei_bias = NULL, ...
+ ) {
+ 
+   ### create the output object
+diff --git a/R/RoBMA.R b/R/RoBMA.R
+index e126ac2..ebd1c04 100644
+--- a/R/RoBMA.R
++++ b/R/RoBMA.R
+@@ -76,7 +76,7 @@ RoBMA <- function(
+   convergence_checks = set_convergence_checks(),
+ 
+   # additional settings
+-  seed = NULL, silent = TRUE, ...) {
++  seed = NULL, silent = TRUE, sei_bias = NULL, ...) {
+ 
+   ### create the output object
+   dots            <- list(...)
+diff --git a/R/bPEESE.R b/R/bPEESE.R
+index 75c1c07..fb766b0 100644
+--- a/R/bPEESE.R
++++ b/R/bPEESE.R
+@@ -58,7 +58,7 @@ bPEESE <- function(
+   convergence_checks = set_convergence_checks(),
+ 
+   # additional settings
+-  seed = NULL, silent, ...
++  seed = NULL, silent, sei_bias = NULL, ...
+ ) {
+ 
+   ### create the output object
+diff --git a/R/bPET.R b/R/bPET.R
+index 88e7c8d..d883756 100644
+--- a/R/bPET.R
++++ b/R/bPET.R
+@@ -58,7 +58,7 @@ bPET <- function(
+   convergence_checks = set_convergence_checks(),
+ 
+   # additional settings
+-  seed = NULL, silent, ...
++  seed = NULL, silent, sei_bias = NULL, ...
+ ) {
+ 
+   ### create the output object
+diff --git a/R/brma.norm.R b/R/brma.norm.R
+index 6174170..f9d0437 100644
+--- a/R/brma.norm.R
++++ b/R/brma.norm.R
+@@ -198,7 +198,7 @@ brma <- brma.norm <- function(
+     convergence_checks = set_convergence_checks(),
+ 
+     # additional settings
+-    seed = NULL, silent, ...
++    seed = NULL, silent, sei_bias = NULL, ...
+     ) {
+ 
+   ### create the output object
+diff --git a/R/bselmodel.R b/R/bselmodel.R
+index 9a0e7d2..61fdf5c 100644
+--- a/R/bselmodel.R
++++ b/R/bselmodel.R
+@@ -67,7 +67,7 @@ bselmodel <- function(
+   convergence_checks = set_convergence_checks(),
+ 
+   # additional settings
+-  seed = NULL, silent, ...
++  seed = NULL, silent, sei_bias = NULL, ...
+ ) {
+ 
+   ### create the output object
+diff --git a/R/evaluate.R b/R/evaluate.R
+index 1e0a781..4db3ed7 100644
+--- a/R/evaluate.R
++++ b/R/evaluate.R
+@@ -330,7 +330,7 @@
+   if (is_PET && !bias_adjusted) {
+ 
+     PET_samples <- posterior_samples[, "PET"]
+-    sei_vec     <- outcome_data[["sei"]]
++    sei_vec     <- .bias_precision(outcome_data)
+ 
+     # vectorized: outer(PET_samples, sei_vec) creates S x K matrix
+     # outer(a, b) computes a[i] * b[j] for all i,j pairs
+@@ -345,7 +345,7 @@
+   if (is_PEESE && !bias_adjusted) {
+ 
+     PEESE_samples <- posterior_samples[, "PEESE"]
+-    sei_sq_vec    <- outcome_data[["sei"]]^2
++    sei_sq_vec    <- .bias_precision(outcome_data)^2
+ 
+     # direction multiplier: +1 for positive, -1 for negative
+     direction <- ifelse(effect_direction == "negative", -1, 1)
+@@ -392,12 +392,12 @@
+ 
+   if (is_PET) {
+     bias_offset <- bias_offset +
+-      direction * outer(posterior_samples[, "PET"], outcome_data[["sei"]])
++      direction * outer(posterior_samples[, "PET"], .bias_precision(outcome_data))
+   }
+ 
+   if (is_PEESE) {
+     bias_offset <- bias_offset +
+-      direction * outer(posterior_samples[, "PEESE"], outcome_data[["sei"]]^2)
++      direction * outer(posterior_samples[, "PEESE"], .bias_precision(outcome_data)^2)
+   }
+ 
+   return(bias_offset)
+diff --git a/R/fit.R b/R/fit.R
+index 45e6103..7ac9d18 100644
+--- a/R/fit.R
++++ b/R/fit.R
+@@ -50,6 +50,11 @@
+       sei = data[["outcome"]][["sei"]]
+     )
+ 
++    if ((.is_priors_PET(priors) || .is_priors_PEESE(priors)) &&
++        .bias_precision_node(data) == "sei_bias") {
++      fit_data[["sei_bias"]] <- data[["outcome"]][["sei_bias"]]
++    }
++
+     # flip effect size direction (needed for selection models, PET, and PEESE models)
+     # (done for everything for consistency)
+     effect_direction  <- .data_effect_direction(data)
+@@ -211,12 +216,13 @@
+   if (is_multilevel) {
+     mu_estimate <- paste0(mu_estimate, ifelse(effect_direction == "negative", " - ", " + "),  "gamma[cluster[i]] * ", tau_between_node)
+   }
+-  # add PET/PEESE
++  # The precision covariate changes the mean, never the sampling likelihood.
++  bias_node <- .bias_precision_node(data)
+   if (is_PET) {
+-    mu_estimate <- paste0(mu_estimate, " + PET * sei[i]")
++    mu_estimate <- paste0(mu_estimate, " + PET * ", bias_node, "[i]")
+   }
+   if (is_PEESE) {
+-    mu_estimate <- paste0(mu_estimate, " + PEESE * pow(sei[i],2)")
++    mu_estimate <- paste0(mu_estimate, " + PEESE * pow(", bias_node, "[i],2)")
+   }
+ 
+ 
+diff --git a/R/formula-design.R b/R/formula-design.R
+index 7241b48..616652d 100644
+--- a/R/formula-design.R
++++ b/R/formula-design.R
+@@ -329,7 +329,7 @@
+     next_assign  <- max(assign) + 1L
+ 
+     if (is_PET) {
+-      X            <- cbind(X, PET = direction * outcome_data[["sei"]])
++      X            <- cbind(X, PET = direction * .bias_precision(outcome_data))
+       assign       <- c(assign, next_assign)
+       raw_colnames <- c(raw_colnames, PET = "PET")
+       aliased      <- c(aliased, PET = FALSE)
+@@ -337,7 +337,7 @@
+       next_assign  <- next_assign + 1L
+     }
+     if (is_PEESE) {
+-      X            <- cbind(X, PEESE = direction * outcome_data[["sei"]]^2)
++      X            <- cbind(X, PEESE = direction * .bias_precision(outcome_data)^2)
+       assign       <- c(assign, next_assign)
+       raw_colnames <- c(raw_colnames, PEESE = "PEESE")
+       aliased      <- c(aliased, PEESE = FALSE)
+diff --git a/R/funnel.R b/R/funnel.R
+index 7bdb5b8..7bf8492 100644
+--- a/R/funnel.R
++++ b/R/funnel.R
+@@ -243,6 +243,11 @@ funnel.brma <- function(x, residual, type = "LOO-PIT",
+       dots               = dots
+     )
+   } else {
++    if (sampling_bias && .has_sei_bias(x) && (.is_PET(x) || .is_PEESE(x))) {
++      stop("Bias-inclusive funnel contours require a relationship between sampling SE and sei_bias. ",
++           "Use sampling_bias = FALSE, plot_pet_peese(), or predict() with explicit sei and sei_bias.",
++           call. = FALSE)
++    }
+     funnel_data <- .funnel_data_outcome(
+       x                      = x,
+       sampling_heterogeneity = sampling_heterogeneity,
+diff --git a/R/input-data.R b/R/input-data.R
+index 87a4b6e..1fd329e 100644
+--- a/R/input-data.R
++++ b/R/input-data.R
+@@ -15,6 +15,14 @@
+ #' supplied for normal models.
+ #' @param sei a vector of standard errors. Either `vi` or `sei` must be
+ #' supplied for normal models.
++#' @param sei_bias optional nonnegative precision covariate for normal-model
++#' PET/PEESE terms. PET uses this value and PEESE its square. Sampling errors
++#' and selection thresholds continue to use `sei` (or `sqrt(vi)`). When omitted
++#' or `NULL`, the original sampling-SE predictor is used. Values are supplied
++#' in the units to which the PET/PEESE slope priors apply, without automatic
++#' centring or scaling. Missing rows are removed jointly with other inputs.
++#' Predictions that include bias from an explicitly supplied covariate require
++#' a `sei_bias` column in `newdata`.
+ #' @param weights an optional vector of positive likelihood weights. For
+ #' normal/effect-size models, each weight powers the estimate likelihood. For
+ #' constructors with GLMM raw-count input, each weight powers the paired
+@@ -426,6 +434,13 @@ NULL
+   vi  <- .get_variable(.call, data, .envir, "vi",  allow_NULL = TRUE)
+   sei <- .get_variable(.call, data, .envir, "sei", allow_NULL = TRUE)
+ 
++  # An explicitly named covariate must resolve, rather than silently default.
++  sei_bias <- if ("sei_bias" %in% names(.call)) {
++    .get_variable(.call, data, .envir, "sei_bias", allow_NULL = FALSE)
++  } else {
++    NULL
++  }
++
+   # Extract ni (sample sizes) - specific to normal likelihood models
+   ni <- .get_variable(.call, data, .envir, "ni", allow_NULL = TRUE)
+ 
+@@ -448,6 +463,15 @@ NULL
+   if (!is.null(sei))
+     BayesTools::check_real(sei, "sei", check_length = k, allow_NULL = TRUE, allow_NA = TRUE, lower = 0, allow_bound = skip_validation)
+ 
++  if (!is.null(sei_bias)) {
++    BayesTools::check_real(sei_bias, "sei_bias", check_length = k,
++                          allow_NULL = FALSE, allow_NA = !skip_validation,
++                          lower = 0, allow_bound = TRUE)
++    if (any(!is.finite(sei_bias) & !is.na(sei_bias))) {
++      stop("The 'sei_bias' argument must contain finite values or NA.", call. = FALSE)
++    }
++  }
++
+   # Convert vi to sei or vice versa
+   if (is.null(sei) && !is.null(vi)) {
+     sei <- sqrt(vi)
+@@ -481,6 +505,10 @@ NULL
+     stringsAsFactors = FALSE
+   )
+ 
++  if (!is.null(sei_bias)) {
++    data_outcome[["sei_bias"]] <- sei_bias
++  }
++
+   return(list(
+     data_outcome       = data_outcome,
+     k                  = k,
+@@ -489,7 +517,7 @@ NULL
+     weights_provided   = optional$weights_provided,
+     slab_provided      = optional$slab_provided,
+     cluster_provided   = optional$cluster_provided,
+-    na_check_cols      = c("yi", "sei"),  # Only check these columns for NAs
++    na_check_cols      = c("yi", "sei", if (!is.null(sei_bias)) "sei_bias"),
+     effect_direction   = effect_direction,
+     outcome_type       = "norm"
+   ))
+@@ -1080,7 +1108,8 @@ print.RoBMA_data <- function(x, n = 6, ...) {
+       (
+         !bias_adjusted &&
+           type %in% c("terms", "cluster", "estimate") &&
+-          (.is_PET(object) || .is_PEESE(object))
++          (.is_PET(object) || .is_PEESE(object)) &&
++          !.has_sei_bias(object)
+       )
+   )
+ }
+@@ -1100,6 +1129,12 @@ print.RoBMA_data <- function(x, n = 6, ...) {
+       n       = n_new
+     )
+ 
++    if (.has_sei_bias(object) && !bias_adjusted &&
++        (.is_PET(object) || .is_PEESE(object)) &&
++        type %in% c("terms", "cluster", "estimate", "response")) {
++      .prepare_newdata_stop_missing(newdata, "sei_bias")
++    }
++
+     if (!("sei" %in% names(newdata) || "vi" %in% names(newdata))) {
+       if (.prepare_newdata_needs_norm_sei(object, type, bias_adjusted)) {
+         stop(
+@@ -1143,6 +1178,9 @@ print.RoBMA_data <- function(x, n = 6, ...) {
+ 
+   if (outcome_type == "norm") {
+     call_args <- list(yi = quote(yi))
++    if ("sei_bias" %in% names(newdata)) {
++      call_args[["sei_bias"]] <- quote(sei_bias)
++    }
+ 
+     if ("sei" %in% names(newdata)) {
+       call_args[["sei"]] <- quote(sei)
+diff --git a/R/marglik.R b/R/marglik.R
+index 478e1f9..bb0fc66 100644
+--- a/R/marglik.R
++++ b/R/marglik.R
+@@ -272,7 +272,8 @@ add_marglik.brma <- function(object, ...) {
+     is_PEESE         = is_PEESE,
+     effect_direction = effect_direction,
+     sei              = if (outcome_type == "norm") data[["sei"]] else NULL,
+-    K                = K
++    K                = K,
++    sei_bias         = if (outcome_type == "norm") .bias_precision(data) else NULL
+   )
+ 
+   ### compute tau samples as 1 x K matrix
+@@ -404,7 +405,7 @@ add_marglik.brma <- function(object, ...) {
+ 
+ #' @keywords internal
+ .marglik_get_mu_samples <- function(parameters, is_mods, is_PET, is_PEESE,
+-                                    effect_direction, sei, K) {
++                                    effect_direction, sei, K, sei_bias = sei) {
+ 
+   # BayesTools returns:
+   # - scalar mu (no mods)
+@@ -417,13 +418,13 @@ add_marglik.brma <- function(object, ...) {
+   # direction multiplier: +1 for positive, -1 for negative
+   if (is_PET) {
+     direction <- ifelse(effect_direction == "negative", -1, 1)
+-    mu_samples <- mu_samples + direction * parameters[["PET"]] * sei
++    mu_samples <- mu_samples + direction * parameters[["PET"]] * sei_bias
+   }
+ 
+   # add PEESE adjustment (PEESE * sei^2)
+   if (is_PEESE) {
+     direction <- ifelse(effect_direction == "negative", -1, 1)
+-    mu_samples <- mu_samples + direction * parameters[["PEESE"]] * sei^2
++    mu_samples <- mu_samples + direction * parameters[["PEESE"]] * sei_bias^2
+   }
+ 
+   return(mu_samples)
+diff --git a/R/outcome-helpers.R b/R/outcome-helpers.R
+index 986988f..59b8ffc 100644
+--- a/R/outcome-helpers.R
++++ b/R/outcome-helpers.R
+@@ -159,3 +159,29 @@
+ 
+   return(rep(1, nrow(outcome_data)))
+ }
++
++
++# Extract the precision covariate; legacy objects contain only sampling SE.
++.bias_precision <- function(outcome_data) {
++
++  if (!is.null(outcome_data[["sei_bias"]])) {
++    return(outcome_data[["sei_bias"]])
++  }
++  return(outcome_data[["sei"]])
++}
++
++.has_sei_bias <- function(object) {
++
++  return(!is.null(object[["data"]][["outcome"]][["sei_bias"]]))
++}
++
++# Identical predictors retain the original graph, including RNG ordering.
++.bias_precision_node <- function(data) {
++
++  outcome <- data[["outcome"]]
++  if (!is.null(outcome[["sei_bias"]]) &&
++      !identical(outcome[["sei_bias"]], outcome[["sei"]])) {
++    return("sei_bias")
++  }
++  return("sei")
++}
+diff --git a/R/plot.R b/R/plot.R
+index 4d95457..c313a70 100644
+--- a/R/plot.R
++++ b/R/plot.R
+@@ -670,7 +670,8 @@ plot_weightfunction.brma  <- function(
+ #' x-label, y-label, title, x-axis range, y-axis range, and observed data
+ #' point style respectively.
+ #'
+-#' @details The plot shows observed \code{yi} values against \code{sei}. PET
++#' @details The plot shows observed \code{yi} values against \code{sei_bias}
++#' when supplied, otherwise \code{sei}. PET
+ #' regression uses \eqn{\mu + PET \cdot se_i}; PEESE regression uses
+ #' \eqn{\mu + PEESE \cdot se_i^2}, with the fitted effect direction.
+ #'
+@@ -741,6 +742,11 @@ plot_pet_peese.brma  <- function(
+     dots[["ylim"]] <- range(pretty(c(0, range(data_outcome$yi))))
+   }
+ 
++  if (.has_sei_bias(x)) {
++    if (is.null(dots[["xlab"]])) dots[["xlab"]] <- "PET/PEESE precision covariate (sei_bias)"
++    if (is.null(dots[["xlim"]])) dots[["xlim"]] <- range(c(0, .bias_precision(data_outcome)))
++  }
++
+   # prepare the argument call
+   args                          <- dots
+   args$samples                  <- samples
+@@ -764,7 +770,7 @@ plot_pet_peese.brma  <- function(
+     if (plot_type == "ggplot") {
+       plot <- plot + ggplot2::geom_point(
+         ggplot2::aes(
+-          x  = data_outcome$sei,
++          x  = .bias_precision(data_outcome),
+           y  = data_outcome$yi),
+         size   = data_dots[["size"]],
+         shape  = data_dots[["pch"]],
+@@ -773,7 +779,7 @@ plot_pet_peese.brma  <- function(
+       )
+     } else if (plot_type == "base") {
+       graphics::points(
+-        data_outcome$sei, data_outcome$yi,
++        .bias_precision(data_outcome), data_outcome$yi,
+         cex = data_dots[["cex"]],
+         pch = data_dots[["pch"]],
+         col = data_dots[["col"]],
+diff --git a/R/regplot.R b/R/regplot.R
+index c47050f..416e198 100644
+--- a/R/regplot.R
++++ b/R/regplot.R
+@@ -74,6 +74,8 @@ regplot <- function(x, ...) UseMethod("regplot")
+ #' PET/PEESE models, this includes the expected regression bias in predictions.
+ #' For selection models, sampling-bias adjustment applies to sampling intervals
+ #' when \code{si = TRUE}; the mean prediction is unchanged.
++#' @param sei_bias reference PET/PEESE precision covariate for a model fitted
++#' with a separate covariate. Required when `sampling_bias = TRUE`.
+ #' @param sei single positive numeric value used as the reference standard
+ #' error for sampling-bias and sampling-interval calculations. Defaults to the
+ #' median observed standard error.
+@@ -167,7 +169,7 @@ regplot.brma <- function(x, mod = NULL, pred = TRUE, ci = TRUE, pi = FALSE, si =
+                          by = NULL, legend = TRUE,
+                          xlab = NULL, ylab = NULL, xlim = NULL, ylim = NULL,
+                          sampling_bias = TRUE, sei = NULL, max_samples = 10000,
+-                         plot_type = "base", as_data = FALSE, ...) {
++                         plot_type = "base", as_data = FALSE, sei_bias = NULL, ...) {
+ 
+   # input validation
+   BayesTools::check_bool(pred, "pred")
+@@ -199,6 +201,17 @@ regplot.brma <- function(x, mod = NULL, pred = TRUE, ci = TRUE, pi = FALSE, si =
+   BayesTools::check_char(plot_type, "plot_type", allow_values = c("base", "ggplot"))
+   BayesTools::check_bool(as_data, "as_data")
+ 
++  if (!is.null(sei_bias)) {
++    BayesTools::check_real(sei_bias, "sei_bias", check_length = 1, allow_NA = FALSE,
++                          lower = 0, allow_bound = TRUE)
++    if (!is.finite(sei_bias)) stop("'sei_bias' must be finite.", call. = FALSE)
++  }
++  if (.has_sei_bias(x) && sampling_bias && is.null(sei_bias) &&
++      (.is_PET(x) || .is_PEESE(x))) {
++    stop("Supply the reference sei_bias for a bias-inclusive moderator plot, ",
++         "or use sampling_bias = FALSE.", call. = FALSE)
++  }
++
+   # not yet implemented arguments
+   if (!is.null(atransf))
+     stop("The 'atransf' argument is not yet implemented.", call. = FALSE)
+@@ -259,7 +272,8 @@ regplot.brma <- function(x, mod = NULL, pred = TRUE, ci = TRUE, pi = FALSE, si =
+     sampling_bias = sampling_bias,
+     max_samples   = max_samples,
+     reference_sei = sei,
+-    dots          = dots
++    dots          = dots,
++    reference_sei_bias = sei_bias
+   )
+ 
+   # allow data return for programmatic access
+@@ -769,7 +783,7 @@ regplot.brma <- function(x, mod = NULL, pred = TRUE, ci = TRUE, pi = FALSE, si =
+ .regplot_data <- function(x, mod_name, mod_type, mod_data, by_info,
+                           pred, ci, pi, si, level, at, digits, psize, plim,
+                           transf, xlim, ylim, xlab, ylab, refline,
+-                          sampling_bias, max_samples, reference_sei, dots) {
++                          sampling_bias, max_samples, reference_sei, dots, reference_sei_bias = NULL) {
+ 
+   yi      <- .outcome_data_yi(x)
+   sei_obs <- .outcome_data_sei(x)
+@@ -813,6 +827,10 @@ regplot.brma <- function(x, mod = NULL, pred = TRUE, ci = TRUE, pi = FALSE, si =
+     n_pred  = n_pred,
+     sei     = prediction_se
+   )
++  if (.has_sei_bias(x)) {
++    newdata[["sei_bias"]] <- if (sampling_bias) rep(reference_sei_bias, nrow(newdata)) else rep(0, nrow(newdata))
++  }
++
+ 
+   posterior_samples <- .get_posterior_samples(x[["fit"]])
+   selected_rows     <- .thin_sample_rows(nrow(posterior_samples), max_samples)
+diff --git a/SEPARATE_PRECISION.md b/SEPARATE_PRECISION.md
+new file mode 100644
+index 0000000..951185d
+--- /dev/null
++++ b/SEPARATE_PRECISION.md
+@@ -0,0 +1,49 @@
++# Separate precision covariates for PET and PEESE
++
++This fork adds an optional `sei_bias` argument to the normal-effect constructors `RoBMA()`, `bPET()`, `bPEESE()`, `brma()`, `BMA()` and `bselmodel()`. PET uses this covariate and PEESE uses its square. The sampling likelihood, likelihood weights, unit-information estimation and significance-selection thresholds continue to use `sei` or `sqrt(vi)`.
++
++```r
++fit <- RoBMA(
++  yi = effect,
++  vi = sampling_variance,
++  sei_bias = precision_covariate,
++  data = studies,
++  measure = "SMD"
++)
++```
++
++The covariate is supplied on its intended scale. The package neither centres it nor changes its units, and it does not construct or validate a particular scientific precision estimator. PET/PEESE coefficient priors therefore apply in the supplied units. Rescaling a covariate without correspondingly rescaling its coefficient prior changes the Bayesian model.
++
++Omitting `sei_bias`, or setting it to `NULL`, retains the upstream graph. Supplying a vector identical to ordinary sampling SE also uses the same JAGS graph and initialisation. This supports exact default-behaviour regression checks rather than approximate agreement between posterior means.
++
++## Data and predictions
++
++Subsetting and missing-value removal keep the effect, sampling variance, covariate, moderators and cluster labels aligned. Missing covariate values are never replaced by ordinary SE. Nonfinite or negative covariates are rejected. Zero is permitted for extrapolation and prediction.
++
++For a model fitted with an explicit covariate, predictions that include PET/PEESE terms require `sei_bias` in `newdata`. Response predictions also require the actual sampling SE or variance. For example:
++
++```r
++predict(
++  fit,
++  newdata = data.frame(sei = c(0.1, 0.2), sei_bias = c(0, 0.15)),
++  type = "response"
++)
++```
++
++Bias-adjusted fixed-effect predictions omit PET/PEESE offsets and do not require the covariate. Existing saved upstream objects, which have no separate covariate, retain their original evaluation behaviour.
++
++`plot_pet_peese()` places observations on the supplied covariate axis. A moderator `regplot()` incorporating bias requires an explicit reference `sei_bias`. Ordinary sampling-SE funnel contours cannot infer a unique relationship between sampling SE and an arbitrary second covariate. For those contours, use `sampling_bias = FALSE`, use the dedicated precision plot, or construct predictions with both variables explicitly supplied. Residual diagnostics continue to use the fitted model.
++
++## Verification
++
++The new `test-00-sei-bias.R` checks input validation, row alignment, priors, JAGS terms, direction conventions, posterior offsets and prediction requirements. `test-01-sei-bias.R` checks fitted predictions, likelihoods, moderator/clustering support, plot coordinates and reference-chain equality.
++
++To create the compatibility reference, run the following using an unmodified RoBMA 4.0.0 installation:
++
++```sh
++ROBMA_SEI_BIAS_RECORD_REFERENCE=1 \
++ROBMA_SEI_BIAS_REFERENCE=/absolute/path/upstream-reference.rds \
++Rscript tests/testthat/test-01-sei-bias.R
++```
++
++Then use the fork installation with the same R/JAGS/dependency environment and the reference variable set when running the tests. The reference uses only synthetic data. The test chains are deliberately short software checks, not statistical validation of any proposed bias-adjustment estimator.
+diff --git a/man/BMA.Rd b/man/BMA.Rd
+index df77894..354cc51 100644
+--- a/man/BMA.Rd
++++ b/man/BMA.Rd
+@@ -45,6 +45,7 @@ BMA(
+   convergence_checks = set_convergence_checks(),
+   seed = NULL,
+   silent = TRUE,
++  sei_bias = NULL,
+   ...
+ )
+ }
+@@ -172,6 +173,15 @@ Defaults to \code{FALSE}.}
+ explicit default use \code{RoBMA.get_option("silent")} when \code{silent} is omitted.
+ Model-averaging wrappers default to \code{TRUE} unless explicitly changed.}
+ 
++\item{sei_bias}{optional nonnegative precision covariate for normal-model
++PET/PEESE terms. PET uses this value and PEESE its square. Sampling errors
++and selection thresholds continue to use \code{sei} (or \code{sqrt(vi)}). When omitted
++or \code{NULL}, the original sampling-SE predictor is used. Values are supplied
++in the units to which the PET/PEESE slope priors apply, without automatic
++centring or scaling. Missing rows are removed jointly with other inputs.
++Predictions that include bias from an explicitly supplied covariate require
++a \code{sei_bias} column in \code{newdata}.}
++
+ \item{...}{additional advanced arguments. Fitting functions reject unused
+ arguments; currently recognized internal arguments include \code{only_data},
+ \code{only_priors}, \code{is_JASP}, and \code{is_JASP_prefix}.}
+diff --git a/man/RoBMA.Rd b/man/RoBMA.Rd
+index 6a26415..cf8af31 100644
+--- a/man/RoBMA.Rd
++++ b/man/RoBMA.Rd
+@@ -48,6 +48,7 @@ RoBMA(
+   convergence_checks = set_convergence_checks(),
+   seed = NULL,
+   silent = TRUE,
++  sei_bias = NULL,
+   ...
+ )
+ }
+@@ -217,6 +218,15 @@ Defaults to \code{FALSE}.}
+ explicit default use \code{RoBMA.get_option("silent")} when \code{silent} is omitted.
+ Model-averaging wrappers default to \code{TRUE} unless explicitly changed.}
+ 
++\item{sei_bias}{optional nonnegative precision covariate for normal-model
++PET/PEESE terms. PET uses this value and PEESE its square. Sampling errors
++and selection thresholds continue to use \code{sei} (or \code{sqrt(vi)}). When omitted
++or \code{NULL}, the original sampling-SE predictor is used. Values are supplied
++in the units to which the PET/PEESE slope priors apply, without automatic
++centring or scaling. Missing rows are removed jointly with other inputs.
++Predictions that include bias from an explicitly supplied covariate require
++a \code{sei_bias} column in \code{newdata}.}
++
+ \item{...}{additional advanced arguments. Fitting functions reject unused
+ arguments; currently recognized internal arguments include \code{only_data},
+ \code{only_priors}, \code{is_JASP}, and \code{is_JASP_prefix}.}
+diff --git a/man/bPEESE.Rd b/man/bPEESE.Rd
+index 99c4e9d..a320d78 100644
+--- a/man/bPEESE.Rd
++++ b/man/bPEESE.Rd
+@@ -41,6 +41,7 @@ bPEESE(
+   convergence_checks = set_convergence_checks(),
+   seed = NULL,
+   silent,
++  sei_bias = NULL,
+   ...
+ )
+ }
+@@ -164,6 +165,15 @@ Defaults to \code{FALSE}.}
+ explicit default use \code{RoBMA.get_option("silent")} when \code{silent} is omitted.
+ Model-averaging wrappers default to \code{TRUE} unless explicitly changed.}
+ 
++\item{sei_bias}{optional nonnegative precision covariate for normal-model
++PET/PEESE terms. PET uses this value and PEESE its square. Sampling errors
++and selection thresholds continue to use \code{sei} (or \code{sqrt(vi)}). When omitted
++or \code{NULL}, the original sampling-SE predictor is used. Values are supplied
++in the units to which the PET/PEESE slope priors apply, without automatic
++centring or scaling. Missing rows are removed jointly with other inputs.
++Predictions that include bias from an explicitly supplied covariate require
++a \code{sei_bias} column in \code{newdata}.}
++
+ \item{...}{additional advanced arguments. Fitting functions reject unused
+ arguments; currently recognized internal arguments include \code{only_data},
+ \code{only_priors}, \code{is_JASP}, and \code{is_JASP_prefix}.}
+diff --git a/man/bPET.Rd b/man/bPET.Rd
+index b7b8bcf..aedb8fc 100644
+--- a/man/bPET.Rd
++++ b/man/bPET.Rd
+@@ -41,6 +41,7 @@ bPET(
+   convergence_checks = set_convergence_checks(),
+   seed = NULL,
+   silent,
++  sei_bias = NULL,
+   ...
+ )
+ }
+@@ -164,6 +165,15 @@ Defaults to \code{FALSE}.}
+ explicit default use \code{RoBMA.get_option("silent")} when \code{silent} is omitted.
+ Model-averaging wrappers default to \code{TRUE} unless explicitly changed.}
+ 
++\item{sei_bias}{optional nonnegative precision covariate for normal-model
++PET/PEESE terms. PET uses this value and PEESE its square. Sampling errors
++and selection thresholds continue to use \code{sei} (or \code{sqrt(vi)}). When omitted
++or \code{NULL}, the original sampling-SE predictor is used. Values are supplied
++in the units to which the PET/PEESE slope priors apply, without automatic
++centring or scaling. Missing rows are removed jointly with other inputs.
++Predictions that include bias from an explicitly supplied covariate require
++a \code{sei_bias} column in \code{newdata}.}
++
+ \item{...}{additional advanced arguments. Fitting functions reject unused
+ arguments; currently recognized internal arguments include \code{only_data},
+ \code{only_priors}, \code{is_JASP}, and \code{is_JASP_prefix}.}
+diff --git a/man/brma.Rd b/man/brma.Rd
+index e5016b9..0ab7c45 100644
+--- a/man/brma.Rd
++++ b/man/brma.Rd
+@@ -40,6 +40,7 @@ brma(
+   convergence_checks = set_convergence_checks(),
+   seed = NULL,
+   silent,
++  sei_bias = NULL,
+   ...
+ )
+ }
+@@ -153,6 +154,15 @@ Defaults to \code{FALSE}.}
+ explicit default use \code{RoBMA.get_option("silent")} when \code{silent} is omitted.
+ Model-averaging wrappers default to \code{TRUE} unless explicitly changed.}
+ 
++\item{sei_bias}{optional nonnegative precision covariate for normal-model
++PET/PEESE terms. PET uses this value and PEESE its square. Sampling errors
++and selection thresholds continue to use \code{sei} (or \code{sqrt(vi)}). When omitted
++or \code{NULL}, the original sampling-SE predictor is used. Values are supplied
++in the units to which the PET/PEESE slope priors apply, without automatic
++centring or scaling. Missing rows are removed jointly with other inputs.
++Predictions that include bias from an explicitly supplied covariate require
++a \code{sei_bias} column in \code{newdata}.}
++
+ \item{...}{additional advanced arguments. Fitting functions reject unused
+ arguments; currently recognized internal arguments include \code{only_data},
+ \code{only_priors}, \code{is_JASP}, and \code{is_JASP_prefix}.}
+diff --git a/man/bselmodel.Rd b/man/bselmodel.Rd
+index b5d61a2..199b7dd 100644
+--- a/man/bselmodel.Rd
++++ b/man/bselmodel.Rd
+@@ -42,6 +42,7 @@ bselmodel(
+   convergence_checks = set_convergence_checks(),
+   seed = NULL,
+   silent,
++  sei_bias = NULL,
+   ...
+ )
+ }
+@@ -169,6 +170,15 @@ Defaults to \code{FALSE}.}
+ explicit default use \code{RoBMA.get_option("silent")} when \code{silent} is omitted.
+ Model-averaging wrappers default to \code{TRUE} unless explicitly changed.}
+ 
++\item{sei_bias}{optional nonnegative precision covariate for normal-model
++PET/PEESE terms. PET uses this value and PEESE its square. Sampling errors
++and selection thresholds continue to use \code{sei} (or \code{sqrt(vi)}). When omitted
++or \code{NULL}, the original sampling-SE predictor is used. Values are supplied
++in the units to which the PET/PEESE slope priors apply, without automatic
++centring or scaling. Missing rows are removed jointly with other inputs.
++Predictions that include bias from an explicitly supplied covariate require
++a \code{sei_bias} column in \code{newdata}.}
++
+ \item{...}{additional advanced arguments. Fitting functions reject unused
+ arguments; currently recognized internal arguments include \code{only_data},
+ \code{only_priors}, \code{is_JASP}, and \code{is_JASP_prefix}.}
+diff --git a/man/data_input.Rd b/man/data_input.Rd
+index b597ba9..51b935b 100644
+--- a/man/data_input.Rd
++++ b/man/data_input.Rd
+@@ -14,6 +14,15 @@ supplied for normal models.}
+ \item{sei}{a vector of standard errors. Either \code{vi} or \code{sei} must be
+ supplied for normal models.}
+ 
++\item{sei_bias}{optional nonnegative precision covariate for normal-model
++PET/PEESE terms. PET uses this value and PEESE its square. Sampling errors
++and selection thresholds continue to use \code{sei} (or \code{sqrt(vi)}). When omitted
++or \code{NULL}, the original sampling-SE predictor is used. Values are supplied
++in the units to which the PET/PEESE slope priors apply, without automatic
++centring or scaling. Missing rows are removed jointly with other inputs.
++Predictions that include bias from an explicitly supplied covariate require
++a \code{sei_bias} column in \code{newdata}.}
++
+ \item{weights}{an optional vector of positive likelihood weights. For
+ normal/effect-size models, each weight powers the estimate likelihood. For
+ constructors with GLMM raw-count input, each weight powers the paired
+diff --git a/man/plot_pet_peese.Rd b/man/plot_pet_peese.Rd
+index f76ed9c..092bf9e 100644
+--- a/man/plot_pet_peese.Rd
++++ b/man/plot_pet_peese.Rd
+@@ -55,7 +55,8 @@ of the prior distribution respectively.}
+ (and prior) PET-PEESE fit of a brma object.
+ }
+ \details{
+-The plot shows observed \code{yi} values against \code{sei}. PET
++The plot shows observed \code{yi} values against \code{sei_bias}
++when supplied, otherwise \code{sei}. PET
+ regression uses \eqn{\mu + PET \cdot se_i}; PEESE regression uses
+ \eqn{\mu + PEESE \cdot se_i^2}, with the fitted effect direction.
+ }
+diff --git a/man/regplot.Rd b/man/regplot.Rd
+index e0cb8a7..10a48b7 100644
+--- a/man/regplot.Rd
++++ b/man/regplot.Rd
+@@ -32,6 +32,7 @@
+   max_samples = 10000,
+   plot_type = "base",
+   as_data = FALSE,
++  sei_bias = NULL,
+   ...
+ )
+ }
+@@ -121,6 +122,9 @@ or ggplot2 (\code{"ggplot"}). Defaults to \code{"base"}.}
+ \item{as_data}{logical; if \code{TRUE}, returns plot data instead of
+ creating plot. Defaults to \code{FALSE}.}
+ 
++\item{sei_bias}{reference PET/PEESE precision covariate for a model fitted
++with a separate covariate. Required when \code{sampling_bias = TRUE}.}
++
+ \item{...}{additional graphical arguments:
+ \describe{
+ \item{main}{character string for plot title}
+diff --git a/tests/testthat/test-00-sei-bias.R b/tests/testthat/test-00-sei-bias.R
+new file mode 100644
+index 0000000..cefff23
+--- /dev/null
++++ b/tests/testthat/test-00-sei-bias.R
+@@ -0,0 +1,101 @@
++# Separate sampling uncertainty and the PET/PEESE precision covariate.
++
++bias_data <- data.frame(
++  yi = c(0.1, 0.4, -0.2, 0.7, 0.25, 0.6),
++  vi = c(0.01, 0.04, 0.03, 0.08, 0.02, 0.06),
++  q = c(0.08, 0.12, 0.16, 0.10, 0.22, 0.18),
++  study = rep(letters[1:3], each = 2),
++  age = seq_len(6)
++)
++
++test_that("sei_bias is optional and follows the original rows", {
++  for (fn in list(RoBMA, bPET, bPEESE, brma, BMA, bselmodel)) {
++    old <- fn(yi = bias_data$yi, vi = bias_data$vi, only_data = TRUE)
++    nul <- fn(yi = bias_data$yi, vi = bias_data$vi, sei_bias = NULL, only_data = TRUE)
++    expect_identical(old$data, nul$data)
++    expect_false("sei_bias" %in% names(old$data$outcome))
++    supplied <- fn(yi = yi, vi = vi, sei_bias = q, data = bias_data,
++                   cluster = study, mods = ~ age, subset = c(6, 2, 4), only_data = TRUE)
++    expect_equal(supplied$data$outcome$sei_bias, bias_data$q[c(2, 4, 6)])
++    expect_equal(supplied$data$outcome$sei, sqrt(bias_data$vi[c(2, 4, 6)]))
++    expect_equal(supplied$data$outcome$yi, bias_data$yi[c(2, 4, 6)])
++  }
++  dat <- bias_data
++  dat$q[2] <- NA_real_
++  dat$yi[5] <- NA_real_
++  expect_warning(fit <- RoBMA(yi = yi, vi = vi, sei_bias = q, data = dat,
++                              measure = "SMD", only_data = TRUE), "2 observation")
++  expect_equal(fit$data$outcome$sei_bias, dat$q[c(1, 3, 4, 6)])
++  expect_error(RoBMA(yi = yi, vi = vi, sei_bias = nonexistent_precision,
++                     data = bias_data, only_data = TRUE), "sei_bias")
++  for (bad in list(c(0.1, 0.2), rep(-1, 6), rep(Inf, 6), rep("bad", 6))) {
++    expect_error(RoBMA(yi = bias_data$yi, vi = bias_data$vi,
++                       sei_bias = bad, only_data = TRUE), "sei_bias")
++  }
++})
++
++test_that("only PET/PEESE JAGS terms change", {
++  for (type in c("PSMA", "PP", "6w")) {
++    old <- RoBMA(yi = yi, vi = vi, data = bias_data, measure = "SMD",
++                  model_type = type, only_priors = TRUE)
++    new <- RoBMA(yi = yi, vi = vi, sei_bias = q, data = bias_data, measure = "SMD",
++                  model_type = type, only_priors = TRUE)
++    equal <- RoBMA(yi = yi, vi = vi, sei_bias = sqrt(vi), data = bias_data,
++                    measure = "SMD", model_type = type, only_priors = TRUE)
++    expect_identical(old$priors, new$priors)
++    old_jags <- .create_fit_data(old$data, old$priors)
++    new_jags <- .create_fit_data(new$data, new$priors)
++    equal_jags <- .create_fit_data(equal$data, equal$priors)
++    expect_identical(old_jags, equal_jags)
++    expect_identical(.create_model_syntax(old$data, old$priors),
++                     .create_model_syntax(equal$data, equal$priors))
++    expect_equal(new_jags$sei, old_jags$sei)
++    expect_identical(new_jags[names(old_jags)], old_jags)
++    if (type == "6w") {
++      expect_identical(new_jags, old_jags)
++      expect_identical(.create_model_syntax(old$data, old$priors),
++                       .create_model_syntax(new$data, new$priors))
++    } else {
++      expect_equal(new_jags$sei_bias, bias_data$q)
++      expect_match(.create_model_syntax(new$data, new$priors), "PET \\* sei_bias\\[i\\]")
++      expect_match(.create_model_syntax(new$data, new$priors), "PEESE \\* pow\\(sei_bias\\[i\\],2\\)")
++      expect_match(.create_model_syntax(new$data, new$priors), "pow\\(sei\\[i\\],2\\)")
++    }
++  }
++})
++
++test_that("posterior location and design helpers use the separate covariate", {
++  post <- cbind(mu = c(0.2, 0.3), PET = c(1, 2), PEESE = c(0.5, 0.7))
++  out <- data.frame(yi = bias_data$yi, sei = sqrt(bias_data$vi), sei_bias = bias_data$q)
++  for (direction in c("positive", "negative")) {
++    sign <- if (direction == "negative") -1 else 1
++    expected <- sign * (outer(post[, "PET"], out$sei_bias) + outer(post[, "PEESE"], out$sei_bias^2))
++    offset <- .evaluate.brma.bias_offset(NULL, out, TRUE, TRUE, direction, 6, post)
++    expect_equal(offset, expected)
++    mu <- .evaluate.brma.mu(NULL, out, NULL, NULL, NULL, FALSE, TRUE, TRUE,
++                             direction, FALSE, 6, post)
++    expect_equal(mu, matrix(post[, "mu"], 2, 6) + expected)
++    adjusted <- .evaluate.brma.mu(NULL, out, NULL, NULL, NULL, FALSE, TRUE, TRUE,
++                                   direction, TRUE, 6, post)
++    expect_equal(adjusted, matrix(post[, "mu"], 2, 6))
++    b <- .marglik_get_mu_samples(list(mu = 0.2, PET = 1, PEESE = 0.5), FALSE,
++                                  TRUE, TRUE, direction, out$sei, 6, sei_bias = out$sei_bias)
++    expect_equal(as.numeric(b), 0.2 + as.numeric(expected[1, ]))
++  }
++})
++
++test_that("newdata cannot silently revert explicit precision to sampling SE", {
++  fit <- RoBMA(yi = yi, vi = vi, sei_bias = q, data = bias_data,
++                measure = "SMD", only_priors = TRUE)
++  expect_error(.prepare_newdata(fit, data.frame(sei = 0.1), "terms", FALSE), "sei_bias")
++  nd <- .prepare_newdata(fit, data.frame(sei_bias = c(0, 0.15)), "terms", FALSE)
++  expect_equal(nd$outcome$sei_bias, c(0, 0.15))
++  expect_equal(nd$outcome$sei, c(0, 0))
++  expect_error(.prepare_newdata(fit, data.frame(sei_bias = 0.15), "response", FALSE), "sei")
++  expect_equal(.prepare_newdata(fit, data.frame(sei = 0.1, sei_bias = 0.15),
++                                 "response", FALSE)$outcome$sei, 0.1)
++  adjusted <- .prepare_newdata(fit, data.frame(dummy = 1), "terms", TRUE)
++  expect_equal(adjusted$outcome$sei, 0)
++  expect_error(.prepare_newdata(fit, data.frame(sei = 0.1, sei_bias = NA_real_),
++                                "response", FALSE), "sei_bias")
++})
+diff --git a/tests/testthat/test-00-separate-precision-likelihood.R b/tests/testthat/test-00-separate-precision-likelihood.R
+new file mode 100644
+index 0000000..ced2f76
+--- /dev/null
++++ b/tests/testthat/test-00-separate-precision-likelihood.R
+@@ -0,0 +1,102 @@
++context("Separate precision has an independent sampling-likelihood oracle")
++source(testthat::test_path("common-functions.R"))
++
++# Deterministic checks against the normal density, independent of fitted chains.
++# No package-owned posterior prediction helper is used to construct the oracle.
++likelihood_fixture <- data.frame(
++  yi      = c(.12, .48, -.07, .56, .26, .42),
++  sei     = c(.10, .25, .17, .31, .20, .27),
++  q       = c(.08, .11, .23, .15, .06, .19),
++  cluster = rep(1:3, each = 2),
++  weight  = c(1, 2, .5, 1, 1.5, 1)
++)
++
++precision_log_likelihood <- function(parameters, data, PET, PEESE,
++                                      direction, multilevel = FALSE,
++                                      weighted = FALSE, mods = FALSE,
++                                      scale = FALSE) {
++
++  return(.log_posterior(
++    parameters       = parameters,
++    data             = data,
++    is_mods          = mods,
++    is_scale         = scale,
++    is_multilevel    = multilevel,
++    is_weights       = weighted,
++    is_PET           = PET,
++    is_PEESE         = PEESE,
++    is_weightfunction = FALSE,
++    effect_direction = direction,
++    outcome_type     = "norm"
++  ))
++}
++
++test_that("PET and PEESE log densities retain sampling SE for both directions", {
++
++  for (direction in c("positive", "negative")) {
++    sign <- if (direction == "negative") -1 else 1
++    for (family in c("PET", "PEESE", "neither")) {
++      d <- likelihood_fixture
++      original_y <- sign * d$yi
++      data <- list(yi = d$yi, sei = d$sei, sei_bias = d$q, K = nrow(d))
++      parameters <- list(mu = sign * .21, tau = .32, PET = 1.7, PEESE = 3.1)
++      use_pet <- family == "PET"
++      use_peese <- family == "PEESE"
++      bias <- sign * (if (use_pet) parameters$PET * d$q else if (use_peese) parameters$PEESE * d$q^2 else 0)
++      expected <- sum(stats::dnorm(original_y, parameters$mu + bias,
++                                    sqrt(d$sei^2 + parameters$tau^2), log = TRUE))
++      actual <- precision_log_likelihood(parameters, data, use_pet, use_peese, direction)
++      expect_equal(actual, expected, tolerance = 1e-12, info = paste(direction, family))
++      # Changing q does not secretly change the data variance.
++      if (family != "neither") {
++        wrong_variance <- sum(stats::dnorm(original_y, parameters$mu + bias,
++                                            sqrt(d$q^2 + parameters$tau^2), log = TRUE))
++        expect_gt(abs(actual - wrong_variance), 1e-3)
++      }
++      data$sei <- d$sei * 2
++      expected_more_error <- sum(stats::dnorm(original_y, parameters$mu + bias,
++                                               sqrt((d$sei * 2)^2 + parameters$tau^2), log = TRUE))
++      expect_equal(precision_log_likelihood(parameters, data, use_pet, use_peese, direction),
++                   expected_more_error, tolerance = 1e-12)
++    }
++  }
++})
++
++test_that("weighted likelihood and latent paper effects preserve the distinction", {
++
++  d <- likelihood_fixture
++  for (direction in c("positive", "negative")) {
++    sign <- if (direction == "negative") -1 else 1
++    original_y <- sign * d$yi
++    data <- list(yi = d$yi, sei = d$sei, sei_bias = d$q, K = nrow(d),
++                  cluster = d$cluster, weight = d$weight)
++    parameters <- list(mu = sign * .14, tau = .4, rho = .35,
++                        gamma = sign * c(.2, -.4, .5), PET = 1.3, PEESE = 2.2)
++    for (family in c("PET", "PEESE")) {
++      bias <- sign * if (family == "PET") parameters$PET * d$q else parameters$PEESE * d$q^2
++      location <- parameters$mu + parameters$gamma[d$cluster] * parameters$tau * sqrt(parameters$rho) + bias
++      error <- sqrt(d$sei^2 + parameters$tau^2 * (1 - parameters$rho))
++      expected <- sum(d$weight * stats::dnorm(original_y, location, error, log = TRUE))
++      actual <- precision_log_likelihood(parameters, data, family == "PET", family == "PEESE",
++                                         direction, multilevel = TRUE, weighted = TRUE)
++      expect_equal(actual, expected, tolerance = 1e-12, info = paste(direction, family))
++    }
++  }
++})
++
++test_that("evaluated location/scale regressions use the same sampling likelihood", {
++
++  d <- likelihood_fixture
++  data <- list(yi = d$yi, sei = d$sei, sei_bias = d$q, K = nrow(d))
++  parameters <- list(mu = seq(.1, .35, length.out = nrow(d)),
++                      log_tau = log(seq(.2, .4, length.out = nrow(d))),
++                      PET = 1.6, PEESE = 2.3)
++  for (family in c("PET", "PEESE")) {
++    location <- parameters$mu + if (family == "PET") parameters$PET * d$q else parameters$PEESE * d$q^2
++    error <- sqrt(d$sei^2 + exp(parameters$log_tau)^2)
++    expected <- sum(stats::dnorm(d$yi, location, error, log = TRUE))
++    actual <- precision_log_likelihood(parameters, data, family == "PET", family == "PEESE",
++                                       "positive", mods = TRUE, scale = TRUE)
++    expect_equal(actual, expected, tolerance = 1e-12)
++  }
++})
+diff --git a/tests/testthat/test-00-separate-precision.R b/tests/testthat/test-00-separate-precision.R
+new file mode 100644
+index 0000000..13e85d3
+--- /dev/null
++++ b/tests/testthat/test-00-separate-precision.R
+@@ -0,0 +1,146 @@
++context("Separate PET/PEESE precision covariate")
++source(testthat::test_path("common-functions.R"))
++
++precision_fixture <- data.frame(
++  yi      = c(.2, .4, .1, .5, .3, .6),
++  vi      = c(.04, .09, .025, .16, .05, .12),
++  q       = c(.10, .14, .08, .19, .11, .16),
++  age     = c(6, 8, 10, 12, 14, 16),
++  study   = rep(c("a", "b", "c"), each = 2),
++  weights = c(1, 2, 1, 1, 2, 1)
++)
++
++precision_prior_object <- function(model = "PSMA", q = NULL) {
++
++  args <- list(yi = precision_fixture$yi, vi = precision_fixture$vi,
++               measure = "SMD", effect_direction = "positive", only_priors = TRUE)
++  if (!is.null(q)) args$sei_bias <- q
++  if (model == "BMA") {
++    args$effect_direction <- NULL
++    return(do.call(BMA, args))
++  }
++  args$model_type <- model
++  return(do.call(RoBMA, args))
++}
++
++test_that("omission and explicit NULL retain the original input and model syntax", {
++
++  old <- precision_prior_object()
++  nul <- RoBMA(yi = precision_fixture$yi, vi = precision_fixture$vi,
++               measure = "SMD", effect_direction = "positive",
++               sei_bias = NULL, only_priors = TRUE)
++  expect_identical(old$data, nul$data)
++  expect_identical(old$priors, nul$priors)
++  expect_false("sei_bias" %in% names(old$data$outcome))
++  expect_match(.create_model_syntax(old$data, old$priors), "PET * sei[i]", fixed = TRUE)
++  expect_identical(.create_model_syntax(old$data, old$priors),
++                   .create_model_syntax(nul$data, nul$priors))
++})
++
++test_that("the supplied predictor changes neither sampling error nor selection boundaries", {
++
++  for (model in c("PSMA", "PP", "6w", "BMA")) {
++    old <- precision_prior_object(model)
++    new <- precision_prior_object(model, precision_fixture$q)
++    expect_equal(new$data$outcome$sei, sqrt(precision_fixture$vi))
++    expect_identical(new$data$outcome$sei_bias, precision_fixture$q)
++    expect_identical(old$priors, new$priors)
++    od <- .create_fit_data(old$data, old$priors)
++    nd <- .create_fit_data(new$data, new$priors)
++    if (model %in% c("PSMA", "PP")) {
++      expect_identical(nd$sei_bias, precision_fixture$q)
++      nd$sei_bias <- NULL
++      syntax <- .create_model_syntax(new$data, new$priors)
++      expect_match(syntax, "PET * sei_bias[i]", fixed = TRUE)
++      expect_match(syntax, "PEESE * pow(sei_bias[i],2)", fixed = TRUE)
++      expect_match(syntax, "pow(sei[i],2)", fixed = TRUE)
++    } else {
++      expect_identical(.create_model_syntax(old$data, old$priors),
++                       .create_model_syntax(new$data, new$priors))
++    }
++    expect_identical(od, nd)
++  }
++})
++
++test_that("normal constructors accept vector and data-column predictor forms", {
++
++  for (constructor in list(brma, BMA, RoBMA, bPET, bPEESE, bselmodel)) {
++    a <- do.call(constructor, list(yi = precision_fixture$yi, vi = precision_fixture$vi,
++                                  sei_bias = precision_fixture$q, only_data = TRUE))
++    b <- do.call(constructor, list(yi = "yi", vi = "vi", sei_bias = "q",
++                                  data = precision_fixture, only_data = TRUE))
++    expect_identical(a$data$outcome$sei_bias, b$data$outcome$sei_bias)
++  }
++  a <- RoBMA(yi = yi, vi = vi, sei_bias = q, data = precision_fixture, only_data = TRUE)
++  expect_identical(a$data$outcome$sei_bias, precision_fixture$q)
++})
++
++test_that("invalid supplied predictors fail instead of falling back to sampling SE", {
++
++  for (q in list(1:3, rep(-1, 6), rep(Inf, 6), rep("bad", 6))) {
++    expect_error(RoBMA(yi = precision_fixture$yi, vi = precision_fixture$vi,
++                       sei_bias = q, only_data = TRUE), "sei_bias")
++  }
++  expect_error(RoBMA(yi = yi, vi = vi, sei_bias = absent_column,
++                     data = precision_fixture, only_data = TRUE), "sei_bias")
++  z <- RoBMA(yi = precision_fixture$yi, vi = precision_fixture$vi,
++              sei_bias = rep(0, 6), only_data = TRUE)
++  expect_identical(z$data$outcome$sei_bias, rep(0, 6))
++})
++
++test_that("subset, moderator missingness and predictor missingness retain row alignment", {
++
++  d <- precision_fixture
++  d$q[2]   <- NA_real_
++  d$age[5] <- NA_real_
++  expect_warning(
++    z <- RoBMA(yi = yi, vi = vi, sei_bias = q, mods = ~ age,
++                cluster = study, slab = study, weights = weights,
++                subset = c(1, 2, 4, 5, 6), data = d, only_data = TRUE),
++    "2 observation"
++  )
++  expect_identical(z$data$outcome$yi, d$yi[c(1, 4, 6)])
++  expect_identical(z$data$outcome$sei_bias, d$q[c(1, 4, 6)])
++  expect_identical(z$data$outcome$weights, d$weights[c(1, 4, 6)])
++  expect_identical(z$data$outcome$cluster_label, d$study[c(1, 4, 6)])
++})
++
++test_that("posterior bias offsets and design matrices use the separate covariate", {
++
++  z <- precision_prior_object("PSMA", precision_fixture$q)
++  samples <- cbind(mu = c(.2, -.1), PET = c(1, 0), PEESE = c(0, 2))
++  expected <- outer(samples[, "PET"], precision_fixture$q) +
++    outer(samples[, "PEESE"], precision_fixture$q^2)
++  for (direction in c("positive", "negative")) {
++    sign <- if (direction == "negative") -1 else 1
++    offset <- .evaluate.brma.bias_offset(NULL, z$data$outcome, TRUE, TRUE,
++                                         direction, 6, posterior_samples = samples)
++    mu <- .evaluate.brma.mu(NULL, z$data$outcome, NULL, NULL, NULL,
++                            FALSE, TRUE, TRUE, direction, FALSE, 6,
++                            posterior_samples = samples)
++    expect_equal(offset, sign * expected)
++    expect_equal(mu, matrix(samples[, "mu"], nrow = 2, ncol = 6) + sign * expected)
++    adjusted <- .evaluate.brma.mu(NULL, z$data$outcome, NULL, NULL, NULL,
++                                  FALSE, TRUE, TRUE, direction, TRUE, 6,
++                                  posterior_samples = samples)
++    expect_equal(adjusted, matrix(samples[, "mu"], nrow = 2, ncol = 6))
++  }
++  X <- .get_model_matrix(z)
++  expect_equal(unname(X[, "PET"]), precision_fixture$q)
++  expect_equal(unname(X[, "PEESE"]), precision_fixture$q^2)
++})
++
++test_that("newdata requires the custom predictor only for bias-inclusive predictions", {
++
++  z <- precision_prior_object("PSMA", precision_fixture$q)
++  expect_error(.prepare_newdata(z, data.frame(sei = .2), "terms", FALSE), "sei_bias")
++  n <- .prepare_newdata(z, data.frame(sei_bias = c(0, .1)), "terms", FALSE)
++  expect_identical(n$outcome$sei_bias, c(0, .1))
++  expect_identical(n$outcome$sei, c(0, 0))
++  expect_error(.prepare_newdata(z, data.frame(sei_bias = .1), "response", FALSE), "sei")
++  n <- .prepare_newdata(z, data.frame(sei = .2, sei_bias = .1), "response", FALSE)
++  expect_identical(n$outcome$sei, .2)
++  expect_identical(n$outcome$sei_bias, .1)
++  n <- .prepare_newdata(z, data.frame(dummy = 1), "terms", TRUE)
++  expect_equal(n$outcome$sei, 0)
++})
+diff --git a/tests/testthat/test-01-sei-bias.R b/tests/testthat/test-01-sei-bias.R
+new file mode 100644
+index 0000000..264719d
+--- /dev/null
++++ b/tests/testthat/test-01-sei-bias.R
+@@ -0,0 +1,134 @@
++# Fitting checks, including reference generation using the unmodified package.
++# Standalone reference generation:
++# ROBMA_SEI_BIAS_RECORD_REFERENCE=1 ROBMA_SEI_BIAS_REFERENCE=/tmp/reference.rds \
++#   Rscript tests/testthat/test-01-sei-bias.R
++
++sei_bias_reference_fits <- function() {
++
++  dat <- data.frame(
++    yi = c(0.1, 0.4, -0.2, 0.7, 0.25, 0.6, 0.3, 0.5),
++    vi = c(0.01, 0.04, 0.03, 0.08, 0.02, 0.06, 0.05, 0.07),
++    age = seq_len(8), study = rep(letters[1:4], each = 2)
++  )
++  common <- list(yi = dat$yi, vi = dat$vi, measure = "SMD", sample = 600,
++                 burnin = 300, adapt = 200, chains = 2, parallel = FALSE,
++                 autofit = FALSE, seed = 81721, silent = TRUE)
++  fits <- list()
++  fits$PET <- do.call(RoBMA::bPET, common)
++  neg <- common
++  neg$yi <- -dat$yi
++  neg$effect_direction <- "negative"
++  fits$PEESE <- do.call(RoBMA::bPEESE, neg)
++  fits$PSMA <- do.call(RoBMA::RoBMA, common)
++  pp <- common
++  pp$model_type <- "PP"
++  pp$mods <- data.frame(age = dat$age)
++  pp$cluster <- dat$study
++  fits$PP_age_cluster <- do.call(RoBMA::RoBMA, pp)
++  sel <- common
++  sel$model_type <- "6w"
++  fits$Selection <- do.call(RoBMA::RoBMA, sel)
++  return(fits)
++}
++
++if (identical(Sys.getenv("ROBMA_SEI_BIAS_RECORD_REFERENCE"), "1")) {
++  reference_path <- Sys.getenv("ROBMA_SEI_BIAS_REFERENCE")
++  stopifnot(nzchar(reference_path), !file.exists(reference_path))
++  reference <- sei_bias_reference_fits()
++  saveRDS(list(version = as.character(utils::packageVersion("RoBMA")),
++               fits = reference, session = utils::sessionInfo()), reference_path)
++  quit(status = 0)
++}
++
++test_that("omitted input exactly reproduces upstream reference chains", {
++  reference_path <- Sys.getenv("ROBMA_SEI_BIAS_REFERENCE")
++  skip_if(!nzchar(reference_path) || !file.exists(reference_path),
++          "Create the upstream reference with the documented command first.")
++  reference <- readRDS(reference_path)
++  expect_identical(reference$version, "4.0.0")
++  current <- sei_bias_reference_fits()
++  for (nm in names(current)) {
++    old <- reference$fits[[nm]]
++    new <- current[[nm]]
++    expect_equal(old$data, new$data, info = nm)
++    expect_identical(old$priors, new$priors, info = nm)
++    expect_identical(old$fit$mcmc, new$fit$mcmc, info = nm)
++  }
++})
++
++test_that("explicit identical covariate retains the same draws", {
++  args <- list(yi = c(0.1, 0.4, -0.2, 0.7, 0.25, 0.6),
++               vi = c(0.01, 0.04, 0.03, 0.08, 0.02, 0.06), measure = "SMD",
++               sample = 600, burnin = 300, adapt = 200, chains = 2,
++               seed = 72181, silent = TRUE)
++  for (fun in list(bPET, bPEESE, RoBMA)) {
++    old <- do.call(fun, args)
++    new <- do.call(fun, c(args, list(sei_bias = sqrt(args$vi))))
++    expect_identical(old$fit$mcmc, new$fit$mcmc)
++  }
++})
++
++test_that("changed precision reaches fitted prediction and density paths", {
++  dat <- data.frame(yi = c(0.1, 0.4, -0.2, 0.7, 0.25, 0.6),
++                    vi = c(0.01, 0.04, 0.03, 0.08, 0.02, 0.06),
++                    q = c(0.05, 0.3, 0.12, 0.18, 0.07, 0.15))
++  for (kind in c("PET", "PEESE", "PP", "PSMA")) {
++    args <- list(yi = dat$yi, vi = dat$vi, sei_bias = dat$q, measure = "SMD",
++                 sample = 600, burnin = 300, adapt = 200, chains = 2,
++                 seed = 71182, silent = TRUE)
++    if (kind %in% c("PP", "PSMA")) args$model_type <- kind
++    fun <- switch(kind, PET = bPET, PEESE = bPEESE, RoBMA)
++    fit <- do.call(fun, args)
++    post <- do.call(rbind, lapply(fit$fit$mcmc, as.matrix))
++    nd <- data.frame(sei = c(0.1, 0.3, 0.5), sei_bias = c(0, 0.2, 0.2))
++    pred <- as.matrix(predict(fit, newdata = nd, type = "terms", bias_adjusted = FALSE, quiet = TRUE))
++    expected <- matrix(post[, "mu"], nrow(post), nrow(nd))
++    if ("PET" %in% colnames(post)) expected <- expected + outer(post[, "PET"], nd$sei_bias)
++    if ("PEESE" %in% colnames(post)) expected <- expected + outer(post[, "PEESE"], nd$sei_bias^2)
++    expect_equal(unname(pred), unname(expected), tolerance = 1e-10, info = kind)
++    expect_equal(pred[, 2], pred[, 3], info = "Sampling SE cannot change the fixed mean at constant sei_bias")
++    expect_error(predict(fit, newdata = data.frame(sei = 0.1),
++                         type = "terms", bias_adjusted = FALSE), "sei_bias")
++    expect_equal(fit$data$outcome$sei, sqrt(dat$vi))
++    X <- .get_model_matrix(fit)
++    if ("PET" %in% colnames(X)) expect_equal(unname(X[, "PET"]), dat$q)
++    if ("PEESE" %in% colnames(X)) expect_equal(unname(X[, "PEESE"]), dat$q^2)
++    expect_error(funnel(fit, residual = FALSE, sampling_bias = TRUE), "sei_bias")
++    expect_silent(funnel(fit, residual = FALSE, sampling_bias = FALSE, as_data = TRUE))
++    # Prediction changes with q but never replaces the original likelihood variance.
++    expect_true(all(is.finite(pred)))
++    ll <- .pdf.brma(fit)
++    expect_equal(dim(ll), c(nrow(post), nrow(dat)))
++    # Pure regressions and PP have an ordinary normal sampling likelihood.
++    if (kind != "PSMA") {
++      m <- matrix(post[, "mu"], nrow(post), nrow(dat))
++      if ("PET" %in% colnames(post)) m <- m + outer(post[, "PET"], dat$q)
++      if ("PEESE" %in% colnames(post)) m <- m + outer(post[, "PEESE"], dat$q^2)
++      sd <- sqrt(outer(post[, "tau"]^2, dat$vi, "+"))
++      oracle <- matrix(stats::dnorm(matrix(dat$yi, nrow(post), nrow(dat), byrow = TRUE),
++                                     mean = m, sd = sd, log = TRUE), nrow(post), nrow(dat))
++      expect_equal(as.numeric(ll), as.numeric(oracle), tolerance = 1e-10)
++    }
++    p <- plot_pet_peese(fit, plot_type = "ggplot")
++    pb <- ggplot2::ggplot_build(p)
++    points <- pb$data[[length(pb$data)]]
++    expect_equal(points$x, dat$q)
++  }
++})
++
++
++test_that("separate precision works with age, clustering and prediction intervals", {
++  fit <- RoBMA(yi = c(0.1, 0.4, -0.2, 0.7, 0.25, 0.6),
++                vi = c(0.01, 0.04, 0.03, 0.08, 0.02, 0.06),
++                sei_bias = c(0.05, 0.3, 0.12, 0.18, 0.07, 0.15),
++                mods = data.frame(age = seq_len(6)), cluster = rep(letters[1:3], each = 2),
++                measure = "SMD", model_type = "PSMA", sample = 600,
++                burnin = 300, adapt = 200, chains = 2, seed = 9112, silent = TRUE)
++  nd <- data.frame(age = c(2, 2), sei = c(0.1, 0.3), sei_bias = c(0.15, 0.15))
++  pp <- as.matrix(predict(fit, newdata = nd, type = "terms", quiet = TRUE))
++  expect_equal(pp[, 1], pp[, 2])
++  expect_true(all(is.finite(.pdf.brma(fit))))
++  expect_error(regplot(fit, as_data = TRUE), "sei_bias")
++  expect_silent(regplot(fit, sei_bias = 0.15, pi = TRUE, si = TRUE, as_data = TRUE))
++  expect_silent(regplot(fit, sampling_bias = FALSE, as_data = TRUE))
++})

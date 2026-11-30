@@ -1,0 +1,78 @@
+sample_id,study,modality,correlation_design,eeg_metric,memory_task,condition,coefficient_type,n,r,r_relation,analysis_tier
+garside_2015,Garside et al. (2015),electrical,paired_difference,"Alpha baseline-adjusted PSD, five off intervals",Word-pair recall,Active - Sham,Pearson,7,-0.72,<,boundary_sensitivity
+garside_2015,Garside et al. (2015),electrical,paired_difference,"Delta baseline-adjusted PSD, five off intervals",Word-pair recall,Active - Sham,Pearson,7,0.663,>,boundary_sensitivity
+garside_2015,Garside et al. (2015),electrical,paired_difference,"SO baseline-adjusted PSD, five off intervals",Word-pair recall,Active - Sham,Pearson,7,0.877,>,boundary_sensitivity
+garside_2015,Garside et al. (2015),electrical,paired_difference,"Spindle-range baseline-adjusted PSD, five off intervals",Word-pair recall,Active - Sham,Pearson,7,-0.51,>,boundary_sensitivity
+garside_2015,Garside et al. (2015),electrical,paired_difference,"Theta baseline-adjusted PSD, five off intervals",Word-pair recall,Active - Sham,Pearson,7,-0.51,>,boundary_sensitivity
+cellini_2019,Cellini et al. (2019),electrical,paired_difference,Frontal SO rate (N2/N3),Fact recall (baseline-normalised),Active - Sham,Spearman,17,0.46,=,primary
+ruch_2021,Ruch et al. (2021),electrical,paired_difference,Slow-wave density,Face–occupation proportional retention,Active - Sham,unspecified,18,-0.36,=,primary
+ruch_2021,Ruch et al. (2021),electrical,paired_difference,Spindle density,Face–occupation proportional retention,Active - Sham,unspecified,18,-0.04,=,primary
+ruch_2021,Ruch et al. (2021),electrical,paired_difference,Spindles nested in slow waves,Face–occupation proportional retention,Active - Sham,unspecified,18,0.01,=,primary
+westerberg_2015,Westerberg et al. (2015),electrical,paired_difference,Frontal SO power (0.5–1 Hz),Word-pair recall,Active - Sham,unspecified,19,-0.39,=,primary
+westerberg_2015,Westerberg et al. (2015),electrical,paired_difference,Frontal spindle density (11.5–13.5 Hz),Word-pair recall,Active - Sham,unspecified,19,0.01,=,primary
+westerberg_2015,Westerberg et al. (2015),electrical,paired_difference,Frontal spindle density (8.5–12.5 Hz),Word-pair recall,Active - Sham,unspecified,19,-0.11,=,primary
+choi_2019,Choi et al. (2019),acoustic,paired_difference,Relative theta power increment,Word-pair memorisation (fewer forgotten words),Active - Sham,Pearson,13,0.53,=,primary
+grimaldi_2026,Grimaldi et al. (2026),acoustic,paired_difference,Fpz OFF SO/delta spindle-nesting index,Word-pair percentage retention,Active - Sham,unspecified,17,0.2,=,primary
+grimaldi_2026,Grimaldi et al. (2026),acoustic,paired_difference,Fpz OFF SO/delta spindle-nesting index,Word-pair percentage retention,Active - Sham,unspecified,17,0.42,=,primary
+grimaldi_2026,Grimaldi et al. (2026),acoustic,paired_difference,Fpz ON SO/delta spindle-nesting index,Word-pair percentage retention,Active - Sham,unspecified,17,0.54,=,primary
+grimaldi_2026,Grimaldi et al. (2026),acoustic,paired_difference,Fpz ON SO/delta spindle-nesting index,Word-pair percentage retention,Active - Sham,unspecified,17,0.75,=,primary
+grimaldi_2026,Grimaldi et al. (2026),acoustic,paired_difference,Fpz ON fraction of SO nested with spindles,Word-pair percentage retention,Active - Sham,unspecified,17,0.57,=,primary
+grimaldi_2026,Grimaldi et al. (2026),acoustic,paired_difference,Fpz ON fraction of SO nested with spindles,Word-pair percentage retention,Active - Sham,unspecified,17,0.38,=,primary
+grimaldi_2026,Grimaldi et al. (2026),acoustic,paired_difference,Fpz ON fraction of delta waves nested with spindles,Word-pair percentage retention,Active - Sham,unspecified,17,0.32,=,primary
+grimaldi_2026,Grimaldi et al. (2026),acoustic,paired_difference,Fpz ON fraction of delta waves nested with spindles,Word-pair percentage retention,Active - Sham,unspecified,17,-0.18,=,primary
+ong_2016,Ong et al. (2016),acoustic,paired_difference,Fast spindle power,Word-pair recall,Active - Sham,Pearson,16,-0.22,=,primary
+ong_2016,Ong et al. (2016),acoustic,paired_difference,SWA power,Word-pair recall,Active - Sham,Pearson,16,0.18,=,primary
+ong_2016,Ong et al. (2016),acoustic,paired_difference,Spindle count,Word-pair recall,Active - Sham,Pearson,16,0.13,=,primary
+ong_2016,Ong et al. (2016),acoustic,paired_difference,Spindle density,Word-pair recall,Active - Sham,Pearson,16,0.01,=,primary
+ong_2016,Ong et al. (2016),acoustic,paired_difference,Theta power,Word-pair recall,Active - Sham,Pearson,16,-0.25,=,primary
+papalambros_2017,Papalambros et al. (2017),acoustic,paired_difference,Fast spindle activity,Word-pair recall,Active - Sham,Pearson,13,-0.25,=,primary
+papalambros_2017,Papalambros et al. (2017),acoustic,paired_difference,Relative ON/OFF SWA power,Word-pair recall,Active - Sham,Pearson,13,0.64,=,primary
+weinhold_2022,Weinhold et al. (2022),acoustic,paired_difference,First-click evoked SO trough amplitude (Stim - Sham),Complex-figure morning recall,Active - Sham,Pearson,18,0.69,=,primary
+weinhold_2022,Weinhold et al. (2022),acoustic,paired_difference,First-click evoked SO trough amplitude (Stim - Sham),Complex-figure overnight retention (reversed forgetting),Active - Sham,Pearson,18,0.64,=,primary
+weinhold_2022,Weinhold et al. (2022),acoustic,paired_difference,First-click evoked SO trough amplitude (Stim - Sham),Word-list morning recall,Active - Sham,Pearson,18,-0.22,=,primary
+weinhold_2022,Weinhold et al. (2022),acoustic,paired_difference,First-click evoked SO trough amplitude (Stim - Sham),Word-list overnight retention (reversed forgetting),Active - Sham,Pearson,18,-0.30,=,primary
+ladenbauer_2017,Ladenbauer et al. (2017),electrical,paired_difference,Oscillatory EEG (qualitative null),Declarative retention,Active - Sham,imputed_null,15,0,=,qualitative_null_zero_imputed
+perrault_2025,Perrault et al. (2025),acoustic,paired_difference,Oscillatory EEG (qualitative null),Declarative retention,Active - Sham,imputed_null,23,0,=,qualitative_null_zero_imputed
+prehn_kristensen_2020,Prehn-Kristensen et al. (2020) healthy,acoustic,paired_difference,Oscillatory EEG (qualitative null),Declarative retention,Active - Sham,imputed_null,15,0,=,qualitative_null_zero_imputed
+garside_2015,Garside et al. (2015),electrical,single_night,Alpha whole-nap PSD,Word-pair recall,Sham,Pearson,7,0.25,<,boundary_sensitivity
+garside_2015,Garside et al. (2015),electrical,single_night,Delta whole-nap PSD,Word-pair recall,Sham,Pearson,7,0.69,>,boundary_sensitivity
+garside_2015,Garside et al. (2015),electrical,single_night,SO whole-nap PSD,Word-pair recall,Sham,Pearson,7,0.79,>,boundary_sensitivity
+garside_2015,Garside et al. (2015),electrical,single_night,Spindle-range whole-nap PSD,Word-pair recall,Sham,Pearson,7,-0.04,>,boundary_sensitivity
+garside_2015,Garside et al. (2015),electrical,single_night,Theta whole-nap PSD,Word-pair recall,Sham,Pearson,7,0.45,<,boundary_sensitivity
+baldassarri_2026,Baldassarri et al. (2026),acoustic,single_night,Post/pre-trigger ERP negative-peak ratio,Word–pseudoword accuracy ratio,Active,Spearman,17,-0.006,=,primary
+baldassarri_2026,Baldassarri et al. (2026),acoustic,single_night,Sounded/silent ERP peak-to-peak ratio,Word–pseudoword accuracy ratio,Active,Spearman,17,-0.55,=,primary
+grimaldi_2026,Grimaldi et al. (2026),acoustic,single_night,Fpz OFF SO/delta spindle-nesting index,Word-pair percentage retention,Active,unspecified,17,-0.09,=,primary
+grimaldi_2026,Grimaldi et al. (2026),acoustic,single_night,Fpz OFF SO/delta spindle-nesting index,Word-pair percentage retention,Active,unspecified,17,0.04,=,primary
+grimaldi_2026,Grimaldi et al. (2026),acoustic,single_night,Fpz OFF SO/delta spindle-nesting index,Word-pair percentage retention,Sham,unspecified,17,0.37,=,primary
+grimaldi_2026,Grimaldi et al. (2026),acoustic,single_night,Fpz OFF SO/delta spindle-nesting index,Word-pair percentage retention,Sham,unspecified,17,0.65,=,primary
+grimaldi_2026,Grimaldi et al. (2026),acoustic,single_night,Fpz ON SO/delta spindle-nesting index,Word-pair percentage retention,Active,unspecified,17,0.8,=,primary
+grimaldi_2026,Grimaldi et al. (2026),acoustic,single_night,Fpz ON SO/delta spindle-nesting index,Word-pair percentage retention,Active,unspecified,17,0.71,=,primary
+grimaldi_2026,Grimaldi et al. (2026),acoustic,single_night,Fpz ON SO/delta spindle-nesting index,Word-pair percentage retention,Sham,unspecified,17,0.12,=,primary
+grimaldi_2026,Grimaldi et al. (2026),acoustic,single_night,Fpz ON SO/delta spindle-nesting index,Word-pair percentage retention,Sham,unspecified,17,0.39,=,primary
+harrington_2021,Harrington et al. (2021),acoustic,single_night,N3 SO power,Word-pair recall,Active,unspecified,11,-0.22,=,primary
+harrington_2021,Harrington et al. (2021),acoustic,single_night,Phase-coupled spindle activity,Word-pair recall,Active,unspecified,11,-0.28,=,primary
+jourde_2026,Jourde et al. (2026),acoustic,single_night,Evoked SO amplitude,Grid location accuracy,Active: SO,Spearman,20,-0.05,=,primary
+jourde_2026,Jourde et al. (2026),acoustic,single_night,Evoked SO amplitude,Grid location accuracy,Active: SP,Spearman,22,0.3,=,primary
+jourde_2026,Jourde et al. (2026),acoustic,single_night,Evoked SO amplitude,Grid location accuracy,Active: SPd,Spearman,17,0.1,=,primary
+jourde_2026,Jourde et al. (2026),acoustic,single_night,Evoked spindle magnitude,Grid location accuracy,Active: SO,Spearman,20,-0.09,=,primary
+jourde_2026,Jourde et al. (2026),acoustic,single_night,Evoked spindle magnitude,Grid location accuracy,Active: SP,Spearman,22,0.12,=,primary
+jourde_2026,Jourde et al. (2026),acoustic,single_night,Evoked spindle magnitude,Grid location accuracy,Active: SPd,Spearman,17,-0.11,=,primary
+ngo_2013,Ngo et al. (2013),acoustic,single_night,SO-locked fast-spindle RMS peak,Word-pair recall,Active,unspecified,11,0.798,=,primary
+ngo_2013,Ngo et al. (2013),acoustic,single_night,SO-locked fast-spindle RMS peak,Word-pair recall,Sham,unspecified,11,0.69,=,primary
+papalambros_2017,Papalambros et al. (2017),acoustic,single_night,Spindle density,Word-pair recall,Active,Pearson,13,0.17,=,primary
+papalambros_2017,Papalambros et al. (2017),acoustic,single_night,Spindle density,Word-pair recall,Sham,Pearson,13,-0.003,=,primary
+papalambros_2019,Papalambros et al. (2019),acoustic,single_night,SO power,Word-pair recall,Active,Pearson,9,0.72,=,primary
+papalambros_2019,Papalambros et al. (2019),acoustic,single_night,SWA power,Word-pair recall,Active,Pearson,9,0.78,=,primary
+papalambros_2019,Papalambros et al. (2019),acoustic,single_night,Sigma power,Word-pair recall,Active,Pearson,9,0.72,=,primary
+weigenand_2016,Weigenand et al. (2016),acoustic,single_night,Delta power,Word-pair recall,Active,Pearson,21,-0.16,=,primary
+weigenand_2016,Weigenand et al. (2016),acoustic,single_night,Delta power,Word-pair recall,Sham,Pearson,21,-0.41,=,primary
+weigenand_2016,Weigenand et al. (2016),acoustic,single_night,Fast spindle power,Word-pair recall,Active,Pearson,21,-0.09,=,primary
+weigenand_2016,Weigenand et al. (2016),acoustic,single_night,Fast spindle power,Word-pair recall,Sham,Pearson,21,-0.46,=,primary
+weigenand_2016,Weigenand et al. (2016),acoustic,single_night,SO power,Word-pair recall,Active,Pearson,21,-0.07,=,primary
+weigenand_2016,Weigenand et al. (2016),acoustic,single_night,SO power,Word-pair recall,Sham,Pearson,21,-0.3,=,primary
+weigenand_2016,Weigenand et al. (2016),acoustic,single_night,SWA power,Word-pair recall,Active,Pearson,21,-0.12,=,primary
+weigenand_2016,Weigenand et al. (2016),acoustic,single_night,SWA power,Word-pair recall,Sham,Pearson,21,-0.37,=,primary
+weigenand_2016,Weigenand et al. (2016),acoustic,single_night,Slow spindle power,Word-pair recall,Active,Pearson,21,-0.25,=,primary
+weigenand_2016,Weigenand et al. (2016),acoustic,single_night,Slow spindle power,Word-pair recall,Sham,Pearson,21,-0.35,=,primary
+weigenand_2016,Weigenand et al. (2016),acoustic,single_night,Theta power,Word-pair recall,Active,Pearson,21,-0.3,=,primary
+weigenand_2016,Weigenand et al. (2016),acoustic,single_night,Theta power,Word-pair recall,Sham,Pearson,21,-0.52,=,primary

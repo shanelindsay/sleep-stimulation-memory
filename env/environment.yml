@@ -1,0 +1,20 @@
+name: sleep-stimulation-memory
+channels:
+  - conda-forge
+dependencies:
+  - r-base=4.5.3
+  - r-metafor=5.0_1
+  - r-ggplot2=4.0.1
+  - r-scales=1.4.0
+  - r-ragg=1.5.0
+  - jags=4.3.2
+  - r-robma=4.0.0
+  - r-bayestools=0.3.0
+  - r-loo=2.9.0
+  - r-runjags=2.2.2_5
+  - r-rjags=4_17
+  - r-coda=0.19_4.1
+  - r-remotes=2.5.0
+  - cxx-compiler=1.11.0
+  - make=4.4.1
+  - pkg-config=0.29.2

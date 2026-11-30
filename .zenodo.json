@@ -1,0 +1,24 @@
+{
+  "title": "Data and analysis code for: Neither Electrical nor Acoustic Stimulation During Sleep Reliably Enhances Declarative Memory: A Meta-Analysis",
+  "description": "Extracted behavioural, oscillatory EEG, and brain-behaviour correlation datasets, variable codebook, pinned R/JAGS environment, RoBMA sei_bias patch, and reproducible analysis scripts for the meta-analysis of transcranial electrical and cue-free acoustic stimulation during sleep (41 experimental samples from 39 reports, N = 798). Code is MIT-licensed, data and documentation are CC BY 4.0, and the RoBMA patch is GPL-3.",
+  "upload_type": "dataset",
+  "creators": [
+    {
+      "name": "Lindsay, Shane",
+      "affiliation": "University of Hull",
+      "orcid": "0000-0002-0068-3468"
+    }
+  ],
+  "keywords": [
+    "sleep",
+    "declarative memory",
+    "electrical stimulation",
+    "tDCS",
+    "acoustic stimulation",
+    "meta-analysis",
+    "publication bias",
+    "RoBMA"
+  ],
+  "license": "cc-by-4.0",
+  "access_right": "open"
+}
